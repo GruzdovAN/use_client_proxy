@@ -1,0 +1,6 @@
+# Локальные тесты и секреты
+.test
+.env
+.env.*
+*.env
+!.env.example

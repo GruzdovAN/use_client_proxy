@@ -1,0 +1,57 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: aeza-proxy
+  labels:
+    app: aeza-proxy
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: aeza-proxy
+  template:
+    metadata:
+      labels:
+        app: aeza-proxy
+    spec:
+      containers:
+      - name: socat-proxy
+        image: alpine/socat:1.8.0.3
+        imagePullPolicy: IfNotPresent
+        env:
+        - name: REMOTE_HOST
+          value: "10.0.0.1"  # Замените на IP сервера Aeza (или задайте через deploy.sh -H)
+        - name: REMOTE_PORT
+          value: "30128"     # SOCKS5 на Aeza
+        command:
+        - sh
+        - -c
+        # Оптимизированные настройки для корректного закрытия соединений:
+        # - keepidle=60: время до первого keepalive probe (1 минута)
+        # - keepintvl=30: интервал между keepalive probes (30 секунд)
+        # - keepcnt=3: количество неудачных probes перед закрытием
+        # - so-keepalive=1: включить TCP keepalive
+        # - nodelay: отключить алгоритм Nagle
+        # - fork,reuseaddr: разрешить множественные соединения
+        - exec socat TCP-LISTEN:1080,bind=0.0.0.0,fork,reuseaddr,nodelay,keepalive,keepidle=60,keepintvl=30,keepcnt=3,so-keepalive=1 TCP:${REMOTE_HOST}:${REMOTE_PORT},nodelay,keepalive,keepidle=60,keepintvl=30,keepcnt=3,so-keepalive=1
+        resources:
+          requests:
+            cpu: 10m
+            memory: 32Mi
+          limits:
+            cpu: 100m
+            memory: 128Mi
+        securityContext:
+          runAsNonRoot: true
+          runAsUser: 1000
+          allowPrivilegeEscalation: false
+        livenessProbe:
+          tcpSocket:
+            port: 1080
+          initialDelaySeconds: 5
+          periodSeconds: 10
+        readinessProbe:
+          tcpSocket:
+            port: 1080
+          initialDelaySeconds: 2
+          periodSeconds: 5
